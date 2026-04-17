@@ -15,8 +15,8 @@ import java.util.Map;
 @Component
 public class TableHints {
 
-    @Value("${workshop.id:11376}")
-    private int workshopId;
+    
+    private int workshopId = 11376;
 
     private Map<String, String> ruleMap;
 

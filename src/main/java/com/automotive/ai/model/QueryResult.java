@@ -8,7 +8,8 @@ import java.util.List;
 
 @Data @Builder @NoArgsConstructor @AllArgsConstructor
 public class QueryResult {
-    private List<String> columns;
-    private List<List<Object>> rows;
-    private String sql;
+	private List<String> columns;
+	private List<List<Object>> rows;
+	private String sql;
+	private String message;
 }

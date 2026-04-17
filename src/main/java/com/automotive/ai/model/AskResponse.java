@@ -22,4 +22,5 @@ public class AskResponse {
     private VizConfig vizConfig;
     private Object chart;
     private String error;
+    private String message;
 }

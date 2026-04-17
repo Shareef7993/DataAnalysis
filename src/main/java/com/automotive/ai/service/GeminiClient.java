@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 public class GeminiClient {
 
     
-    private String apiKey ="AIzaSyBdo8SF1SeDI7upuZ59ndiROYFIgsm1Y5k";
+    private String apiKey ="AIzaSyCyZzP5lg68t84Tnp--_9y514fimTcv6t0";
 
     
     private String model = "gemini-2.5-flash";

@@ -22,8 +22,8 @@ public class DbConnector {
 
     private final JdbcTemplate jdbcTemplate;
 
-    @Value("${query.max.rows:500}")
-    private int maxRows;
+    
+    private int maxRows = 10;
 
     private static final Pattern TOP_PATTERN =
         Pattern.compile("\\bTOP\\s+\\d+\\b", Pattern.CASE_INSENSITIVE);

@@ -102,17 +102,18 @@ public class AskController {
         }
 
         return ResponseEntity.ok(
-            AskResponse.builder()
-                .success(true)
-                .question(result.getQuestion())
-                .workshopMode(result.getWorkshopMode())
-                .sql(result.getSql())
-                .columns(result.getColumns())
-                .rows(result.getRows())
-                .vizConfig(vizConfig)
-                .chart(chartJson)
-                .relevantTables(result.getRelevantTables())
-                .build()
-        );
+        	    AskResponse.builder()
+        	        .success(true)
+        	        .question(result.getQuestion())
+        	        .workshopMode(result.getWorkshopMode())
+        	        .sql(result.getSql())
+        	        .columns(result.getColumns())
+        	        .rows(result.getRows())
+        	        .vizConfig(vizConfig)
+        	        .chart(chartJson)
+        	        .relevantTables(result.getRelevantTables())
+        	        .message(result.getMessage())   // ← ADD THIS LINE
+        	        .build()
+        	);
     }
 }

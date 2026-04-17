@@ -7,7 +7,6 @@ import com.automotive.ai.model.*;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -18,7 +17,7 @@ import java.util.stream.Collectors;
  * GeminiAgentService — Java port of gemini_agent.py
  *
  * Full pipeline:
- *   question → tables → workshop mode → SQL → results → viz config
+ *   question → tables → workshop mode → SQL → results → viz config → friendly message
  */
 @Slf4j
 @Service
@@ -30,7 +29,6 @@ public class GeminiAgentService {
     private final TableHints tableHints;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    
     private int workshopId = 11376;
 
     // ── Keyword lists ─────────────────────────────────────────────────────────
@@ -55,8 +53,7 @@ public class GeminiAgentService {
     private final Map<String, String> schemaCache = new HashMap<>();
 
     // ── Known ignored tables ──────────────────────────────────────────────────
-    
-    private String ignoredTablesStr ="ignored.tables";
+    private String ignoredTablesStr = "ignored.tables";
 
     private Set<String> getIgnoredTables() {
         if (ignoredTablesStr == null || ignoredTablesStr.isBlank()) return Set.of();
@@ -137,10 +134,16 @@ public class GeminiAgentService {
             // 8. Generate SQL + execute (ONLY DB hit in the pipeline)
             QueryResult queryResult = generateSqlWithRetry(
                 userQuestion, schema, relevantTables, tablesForSchema, workshopMode, intent, 2);
+            
 
             // 9. Viz config
             VizConfig vizConfig = identifyVizFields(
                 userQuestion, queryResult.getColumns(), queryResult.getRows());
+
+            // 10. Friendly message
+            String message = isPrediction(userQuestion)
+            	    ? generateFriendlyMessage(userQuestion, queryResult.getColumns(), queryResult.getRows())
+            	    : null;
 
             log.info("[Ask] Done — {} rows", queryResult.getRows().size());
             log.info("{}\n", "=".repeat(60));
@@ -153,6 +156,7 @@ public class GeminiAgentService {
                 .sql(queryResult.getSql())
                 .columns(queryResult.getColumns())
                 .rows(queryResult.getRows())
+                .message(message)
                 .vizConfig(vizConfig)
                 .build();
 
@@ -173,9 +177,9 @@ public class GeminiAgentService {
         String q = question.toLowerCase();
         if (PARTS_SALE_KEYWORDS.stream().anyMatch(q::contains)) return "parts_sale";
         boolean hasTicket = TICKET_KEYWORDS.stream().anyMatch(q::contains);
-        boolean hasStock = STOCK_KEYWORDS.stream().anyMatch(q::contains);
+        boolean hasStock  = STOCK_KEYWORDS.stream().anyMatch(q::contains);
         if (hasTicket && !hasStock) return "ticket";
-        if (hasStock && !hasTicket) return "stock";
+        if (hasStock  && !hasTicket) return "stock";
         return "general";
     }
 
@@ -489,8 +493,7 @@ public class GeminiAgentService {
             ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             - Only use columns listed in the schema above
             - If unsure about a column name, omit it
-            - For aggregations: SUM(col), COUNT(col) using real column names only
-
+            - ALWAYS alias every aggregated column: SUM(col) AS TotalQuantity, COUNT(*) AS TotalCount, AVG(col) AS AverageValue — never leave a calculated column without AS alias
             %s
             ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             USER QUESTION: %s
@@ -634,12 +637,56 @@ public class GeminiAgentService {
         return val;
     }
 
+    // ── Step 5: Friendly message ──────────────────────────────────────────────
+
+ // METHOD 1 — Helper to detect prediction questions
+    private boolean isPrediction(String question) {
+        String q = question.toLowerCase();
+        List<String> keywords = List.of(
+            "forecast", "predict", "prediction", "next month", "next week", "next quarter",
+            "expected", "future", "stock", "demand", "trend", "will be", "how many will",
+            "should i", "maintain", "likely", "projection", "estimate", "anticipate",
+            "upcoming", "plan for", "prepare", "what to order", "how much to order"
+        );
+        return keywords.stream().anyMatch(q::contains);
+    }
+
+    // METHOD 2 — Generates the friendly message
+    private String generateFriendlyMessage(String question, List<String> columns,
+                                            List<List<Object>> rows) {
+        if (rows == null || rows.isEmpty()) return null;
+        List<Map<String, Object>> sampleData = rows.stream().limit(5).map(row -> {
+            Map<String, Object> map = new LinkedHashMap<>();
+            for (int i = 0; i < columns.size(); i++) map.put(columns.get(i), row.get(i));
+            return map;
+        }).collect(Collectors.toList());
+
+        String prompt = """
+            You are a friendly automotive workshop assistant.
+            The user asked: "%s"
+            The data returned has %d rows with columns: %s
+            Sample data: %s
+            Write a SHORT (1-2 sentence) friendly plain-English summary of what the data shows.
+            No markdown, no bullet points, just a natural sentence.
+            """.formatted(question, rows.size(), columns, sampleData);
+        try {
+            return geminiClient.generateContent(prompt).strip();
+        } catch (Exception e) {
+            log.warn("[Message] Friendly message generation failed: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    // METHOD 3 — Call this from your main service method
+//    String message = isPrediction(userQuestion)
+//    	    ? generateFriendlyMessage(userQuestion, queryResult.getColumns(), queryResult.getRows())
+//    	    : null;
     // ── Column analysis ───────────────────────────────────────────────────────
 
     private ColumnAnalysis analyseColumns(List<String> columns, List<List<Object>> rows) {
         List<String> numeric = new ArrayList<>();
-        List<String> text = new ArrayList<>();
-        List<String> id = new ArrayList<>();
+        List<String> text    = new ArrayList<>();
+        List<String> id      = new ArrayList<>();
         int totalRows = rows.size();
 
         for (int i = 0; i < columns.size(); i++) {
